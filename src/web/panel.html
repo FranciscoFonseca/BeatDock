@@ -46,6 +46,7 @@
   .author { color: var(--muted); margin: 0 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
   .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s linear; }
+  .now-actions { margin-top: 8px; }
   .times { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
   .controls { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
@@ -153,6 +154,7 @@
         <p class="author" id="author"></p>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="barWrap"><div id="bar"></div></div>
         <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+        <div class="now-actions"><button class="btn small" id="radioBtn" type="button" data-i18n="startRadio"></button></div>
       </div>
     </div>
     <div class="controls">
@@ -161,6 +163,7 @@
       <button class="ctl main" id="pauseBtn" type="button" data-i18n-title="pause"><svg viewBox="0 0 24 24" id="pauseIcon"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
       <button class="ctl" id="skipBtn" type="button" data-i18n-title="skip"><svg viewBox="0 0 24 24"><path d="m6 18 8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
       <button class="ctl" id="loopBtn" type="button" data-i18n-title="loop"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="badge hidden" id="loopBadge"></span></button>
+      <button class="ctl" id="autoBtn" type="button" data-i18n-title="autoplay"><svg viewBox="0 0 24 24"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg></button>
       <button class="ctl" id="stopBtn" type="button" data-i18n-title="stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
     </div>
     <div class="volume">
@@ -221,6 +224,8 @@
       discord: 'Discord', lavalink: 'Lavalink', voice: 'Voice', updates: 'Last update', memory: 'Memory', loopLag: 'Event-loop delay', uptime: 'Uptime',
       frames: 'Dropped audio', watchdog: 'Watchdog', incidents: 'Watchdog actions', problems: 'Recent warnings', none: 'None',
       connected: 'connected', disconnected: 'disconnected', on: 'on', off: 'off', ago: 'ago', autofix: 'auto-fix',
+      autoplay: 'Autoplay: keep playing similar songs when the queue ends', radio: 'Radio', startRadio: '📻 Start radio',
+      startRadioHint: 'Queue YouTube\'s radio (mix) for this song and keep it going',
     },
     es: {
       gateText: 'Escribe el token de control (CONTROL_TOKEN en el .env del bot). Solo se guarda en este navegador.',
@@ -237,6 +242,8 @@
       discord: 'Discord', lavalink: 'Lavalink', voice: 'Voz', updates: 'Última actualización', memory: 'Memoria', loopLag: 'Retraso del proceso', uptime: 'Encendido',
       frames: 'Audio perdido', watchdog: 'Vigilante', incidents: 'Acciones del vigilante', problems: 'Avisos recientes', none: 'Ninguno',
       connected: 'conectado', disconnected: 'desconectado', on: 'activo', off: 'apagado', ago: 'hace', autofix: 'auto-arreglo',
+      autoplay: 'Reproducción automática: sigue con canciones parecidas cuando se acaba la cola', radio: 'Radio', startRadio: '📻 Iniciar radio',
+      startRadioHint: 'Pone en cola la radio (mix) de YouTube de esta canción y la mantiene sonando',
     },
   };
   const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
@@ -351,10 +358,12 @@
       ? '<path d="M8 5v14l11-7z"/>'
       : '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
 
-    for (const id of ['backBtn', 'pauseBtn', 'skipBtn', 'shuffleBtn', 'loopBtn', 'stopBtn', 'volume']) $(id).disabled = !playing;
+    for (const id of ['backBtn', 'pauseBtn', 'skipBtn', 'shuffleBtn', 'loopBtn', 'autoBtn', 'stopBtn', 'radioBtn', 'volume']) $(id).disabled = !playing;
 
     const loop = now.loop || 'off';
     $('loopBtn').classList.toggle('on', loop !== 'off');
+    $('autoBtn').classList.toggle('on', Boolean(playing && now.autoplay));
+    $('autoBtn').setAttribute('aria-pressed', String(Boolean(playing && now.autoplay)));
     $('loopBadge').classList.toggle('hidden', loop === 'off');
     $('loopBadge').textContent = loop === 'song' ? '1' : loop === 'queue' ? '∞' : '';
 
@@ -409,6 +418,8 @@
   $('backBtn').addEventListener('click', () => command('/back'));
   $('shuffleBtn').addEventListener('click', () => command('/shuffle'));
   $('loopBtn').addEventListener('click', () => command('/loop'));
+  $('autoBtn').addEventListener('click', () => command('/autoplay'));
+  $('radioBtn').addEventListener('click', () => command('/radio', { timeout: 15000 }));
   $('stopBtn').addEventListener('click', () => { if (confirm(t('confirmStop'))) command('/stop'); });
 
   // ---------- search ----------
@@ -439,6 +450,7 @@
           el('div', { style: 'min-width:0' }, [el('div', { class: 't', text: track.title }), el('div', { class: 'a', text: track.author })]),
           el('div', { class: 'actions' }, [
             el('span', { text: track.duration == null ? t('live') : fmt(track.duration) }),
+            el('button', { class: 'btn small', type: 'button', text: t('radio'), title: t('startRadioHint'), onclick: () => command(`/radio?q=${encodeURIComponent(target)}`, { timeout: 15000 }) }),
             el('button', { class: 'btn small', type: 'button', text: t('next'), onclick: () => command(`/play?next=1&q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
             el('button', { class: 'btn small primary', type: 'button', text: t('add'), onclick: () => command(`/play?q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
           ]),
@@ -500,6 +512,7 @@
         const when = entry.playedAt ? new Date(entry.playedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
         list.append(trackRow({ title: entry.title, author: entry.author, artwork: entry.artworkUrl || entry.artwork }, [
           el('span', { text: when }),
+          el('button', { class: 'btn small', type: 'button', text: t('radio'), title: t('startRadioHint'), onclick: () => command(`/radio?q=${encodeURIComponent(target)}`, { timeout: 15000 }) }),
           el('button', { class: 'btn small', type: 'button', text: t('add'), onclick: () => command(`/play?q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
         ]));
       }

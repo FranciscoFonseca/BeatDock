@@ -8,11 +8,14 @@ const { playbackHistory } = require('./playbackHistory');
 const logger = require('./logger');
 const { collectStatus } = require('./diagnostics');
 const { validatePlaybackQuery } = require('./queryGuard');
+const { startRadio } = require('./radio');
 
 const DEFAULT_PORT = 3000;
-const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart', 'status', 'logs', 'queue', 'search', 'play']);
+const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart', 'status', 'logs', 'queue', 'search', 'play', 'radio', 'autoplay']);
 // Searching YouTube can take a few seconds, unlike the player commands.
 const SEARCH_TIMEOUT_MS = 8000;
+// Radio searches (when given a song) and then loads YouTube's mix for it.
+const RADIO_TIMEOUT_MS = 12000;
 const SEARCH_LIMIT = 8;
 const QUEUE_LIMIT = 50;
 const PANEL_PATH = path.join(__dirname, '..', 'web', 'panel.html');
@@ -237,6 +240,31 @@ async function runAction(client, player, action, searchParams) {
                 ? `${res.playlist?.name || res.playlist?.title || 'Playlist'} (${added.length})`
                 : added[0].info?.title || 'Unknown';
             return { status: 200, message: `${playNext ? 'Playing next' : 'Added to queue'}: ${title}` };
+        }
+        case 'autoplay': {
+            const wanted = searchParams.get('on');
+            const enable = wanted === '1' || wanted === 'true' ? true
+                : wanted === '0' || wanted === 'false' ? false
+                    : !client.autoplayEnabled.get(guildId);
+            client.autoplayEnabled.set(guildId, enable);
+            // Same as /autoplay: autoplay takes over from loop.
+            if (enable && player.repeatMode !== 'off') player.setRepeatMode('off');
+            return { status: 200, message: translate(client, enable ? 'AUTOPLAY_ENABLED' : 'AUTOPLAY_DISABLED') };
+        }
+        case 'radio': {
+            let seed = player.queue.current;
+            if (searchParams.get('q')) {
+                const { query, error } = await readQuery(client, searchParams);
+                if (error) return error;
+                const found = await searchTracks(client, player, query);
+                if (found.error) return found.error;
+                seed = found.result?.tracks?.[0];
+                if (!seed) return { status: 404, message: translate(client, 'NO_RESULTS') };
+            }
+            if (!seed) return { status: 409, message: translate(client, 'NOTHING_PLAYING') };
+            const { added } = await startRadio(client, player, seed);
+            if (!added) return { status: 404, message: translate(client, 'RADIO_UNAVAILABLE') };
+            return { status: 200, message: translate(client, 'RADIO_STARTED', seed.info?.title || 'Unknown', added) };
         }
         default:
             return { status: 404, message: 'Unknown action.' };
@@ -486,6 +514,7 @@ function createRemoteControlServer(client, options = {}) {
             }
             if (action === 'nowplaying') {
                 const state = nowPlaying(player);
+                if (state.playing) state.autoplay = Boolean(client.autoplayEnabled?.get(guildId));
                 if (wantsHtml(req)) {
                     sendHtml(res, req, 200, `<p>${escapeHtml(nowPlayingText(client, state))}</p>`);
                 } else {
@@ -504,7 +533,7 @@ function createRemoteControlServer(client, options = {}) {
             }
             if (!player) {
                 // The web can't join a voice channel for you; /play in Discord does.
-                const message = action === 'play'
+                const message = action === 'play' || action === 'radio'
                     ? 'The bot has to be in a voice channel first. Start something with /play in Discord.'
                     : translate(client, 'NOTHING_PLAYING');
                 sendResult(res, req, 409, message);
@@ -513,7 +542,9 @@ function createRemoteControlServer(client, options = {}) {
 
             // The inner timeout frees the guild lock if Lavalink stalls; the
             // outer one bounds time spent waiting behind an earlier request.
-            const timeoutMs = action === 'play' ? SEARCH_TIMEOUT_MS : actionTimeoutMs;
+            const timeoutMs = action === 'radio' ? RADIO_TIMEOUT_MS
+                : action === 'play' ? SEARCH_TIMEOUT_MS
+                    : actionTimeoutMs;
             const result = await withTimeout(
                 withLock(guildId, () => withTimeout(runAction(client, player, action, url.searchParams), timeoutMs)),
                 timeoutMs,

@@ -32,6 +32,7 @@ A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
 - Play music from YouTube, SoundCloud, Bandcamp, Twitch, and Vimeo
 - Optional Spotify support (search and resolve via YouTube)
 - Autoplay mode for continuous music playback
+- YouTube radio: start a mix from any song with `/radio`
 - Queue management with shuffle, loop, and play-next
 - Interactive search with track selection
 - Deploy-time language selection (English, Spanish, Turkish, Italian, Brazilian Portuguese)
@@ -249,6 +250,7 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/queue` | Show queue |
 | `/shuffle` | Shuffle queue |
 | `/autoplay` | Toggle autoplay mode |
+| `/radio [song]` | Start a YouTube radio (mix) from the current song, or from another one |
 | `/loop` | Toggle loop mode |
 | `/clear` | Clear queue |
 | `/volume <1-100>` | Set volume |
@@ -305,18 +307,24 @@ http://192.168.1.20:3000/shuffle?token=your_control_token
 http://192.168.1.20:3000/loop?token=your_control_token
 http://192.168.1.20:3000/volume/80?token=your_control_token
 http://192.168.1.20:3000/history?token=your_control_token
+http://192.168.1.20:3000/autoplay?token=your_control_token
+http://192.168.1.20:3000/radio?token=your_control_token
 http://192.168.1.20:3000/restart?token=your_control_token
 http://192.168.1.20:3000/status?token=your_control_token
 http://192.168.1.20:3000/logs?token=your_control_token
 ```
 
-`/pause` toggles pause and resume. `/loop` cycles song, queue and off.
+`/pause` toggles pause and resume. `/loop` cycles song, queue and off. `/autoplay` toggles autoplay (`&on=1` or `&on=0` to set it). `/radio` starts a radio from the current song (`&q=...` for another song).
+
+### Radio
+
+`/radio` works like "Start radio" on YouTube. It loads YouTube's mix (RD playlist) for the song, adds up to `AUTOPLAY_TARGET_COUNT` songs to the end of the queue (skipping anything already playing or queued, and obvious non-music), and turns autoplay on so it keeps going with more of the same once the mix runs out. The queue is added to, never replaced. Turn it off with `/autoplay`. It needs a YouTube song; Spotify, SoundCloud and other sources have no mix.
 
 ### Web panel
 
-Open `http://<host>:3000/panel` (or just `http://<host>:3000/` in a browser). The first time it asks for `CONTROL_TOKEN` and saves it in that browser only; `http://<host>:3000/panel?token=...` saves it and removes it from the address bar. It shows the current song with artwork and progress, all playback controls and a volume slider, a search box to add songs (or play them next), the queue, history, a status tab with the watchdog's actions and a restart button, and the recent logs. It works on phones, follows the browser language (English or Spanish), and refreshes every 2 seconds.
+Open `http://<host>:3000/panel` (or just `http://<host>:3000/` in a browser). The first time it asks for `CONTROL_TOKEN` and saves it in that browser only; `http://<host>:3000/panel?token=...` saves it and removes it from the address bar. It shows the current song with artwork and progress, all playback controls (including autoplay) and a volume slider, a "Start radio" button, a search box to add songs, play them next or start a radio from them, the queue, history, a status tab with the watchdog's actions and a restart button, and the recent logs. It works on phones, follows the browser language (English or Spanish), and refreshes every 2 seconds.
 
-The panel adds these endpoints, also token-protected: `/queue`, `/search?q=...`, `/play?q=...` (`&next=1` to play it next) and `/history?format=json`. Adding songs needs the bot to already be in a voice channel; start with `/play` in Discord. Anyone with the token can now also queue songs.
+The panel adds these endpoints, also token-protected: `/queue`, `/search?q=...`, `/play?q=...` (`&next=1` to play it next), `/radio`, `/autoplay` and `/history?format=json`. Adding songs needs the bot to already be in a voice channel; start with `/play` in Discord. Anyone with the token can now also queue songs.
 
 ### When playback gets stuck
 
@@ -326,7 +334,7 @@ The panel adds these endpoints, also token-protected: `/queue`, `/search?q=...`,
 
 `/restart` restarts the bot process (not Lavalink) for when it stops responding. It drops the current queue, and the bot leaves the voice channel. Docker's `restart: unless-stopped` brings it back in about 15 seconds; outside Docker the bot just exits.
 
-Scripts and plugins get JSON. Commands answer `{"ok": true, "message": "..."}` or `{"ok": false, "error": "..."}` with a 4xx status, and a missing or wrong token gets `401 {"ok": false, "error": "unauthorized"}`. `/nowplaying` returns `{"playing": true, "paused", "title", "author", "position", "duration", "volume", "loop"}` (times in seconds, `loop` is `off`, `song` or `queue`), or `{"playing": false}`. A browser visit gets a small readable page instead, and `/history` is always a page. Every response allows CORS from any origin (`OPTIONS` answers `204`), so a plugin running in an embedded browser page can call it; the token still guards every action. A command that Lavalink doesn't finish within 1.5 seconds answers `504` instead of hanging.
+Scripts and plugins get JSON. Commands answer `{"ok": true, "message": "..."}` or `{"ok": false, "error": "..."}` with a 4xx status, and a missing or wrong token gets `401 {"ok": false, "error": "unauthorized"}`. `/nowplaying` returns `{"playing": true, "paused", "title", "author", "position", "duration", "volume", "loop"}` (times in seconds, `loop` is `off`, `song` or `queue`), plus `uri`, `artwork`, `queueLength` and `autoplay`, or `{"playing": false}`. A browser visit gets a small readable page instead, and `/history` is always a page. Every response allows CORS from any origin (`OPTIONS` answers `204`), so a plugin running in an embedded browser page can call it; the token still guards every action. A command that Lavalink doesn't finish within 1.5 seconds answers `504` instead of hanging.
 
 A Fifine D6 website button can open one of those addresses. The bot has to already be playing in a voice channel. `/play` stays a Discord command, because a remote button cannot join a voice channel for you.
 

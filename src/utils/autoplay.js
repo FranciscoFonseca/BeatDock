@@ -140,4 +140,38 @@ async function findAutoplayTracks(player, lastPlayedTrack) {
     return result;
 }
 
-module.exports = { findAutoplayTracks };
+/**
+ * YouTube's "Start radio" for one song: the seed (unless it is already playing) followed
+ * by its RD mix, minus anything already playing or queued and clear non-music.
+ * Returns [] when the seed is not a YouTube track or the mix cannot be loaded.
+ */
+async function findRadioTracks(player, seedTrack) {
+    const seedId = seedTrack?.info?.identifier;
+    if (!seedId || !isYouTubeSource(seedTrack)) return [];
+
+    const current = player.queue.current?.info ? [player.queue.current] : [];
+    const queued = player.queue.tracks.filter((t) => t?.info);
+    const seen = new Set([...current, ...queued].map((t) => t.info.identifier));
+    const dedupHistory = [...current, ...queued];
+
+    const result = [];
+    if (!seen.has(seedId)) {
+        result.push(seedTrack);
+        seen.add(seedId);
+        dedupHistory.push(seedTrack);
+    }
+
+    const mix = await fetchMix(player, seedId);
+    if (!mix.length) return [];
+
+    for (const track of mix) {
+        if (result.length >= AUTOPLAY_TARGET) break;
+        if (!track?.info || looksLikeNonMusic(track) || isDuplicate(track, seen, dedupHistory)) continue;
+        seen.add(track.info.identifier);
+        dedupHistory.push(track);
+        result.push(track);
+    }
+    return result;
+}
+
+module.exports = { findAutoplayTracks, findRadioTracks };

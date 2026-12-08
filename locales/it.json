@@ -105,5 +105,7 @@
   "FILTER_SELECT": "Seleziona un filtro da applicare o rimuovere.",
   "HISTORY_TITLE": "Cronologia",
   "HISTORY_EMPTY": "Non ci sono ancora brani nella cronologia.",
-  "HISTORY_FOOTER": "{0} salvati"
+  "HISTORY_FOOTER": "{0} salvati",
+  "RADIO_STARTED": "📻 Radio avviata da **{0}**: {1} brani aggiunti. La riproduzione automatica resta attiva per continuare.",
+  "RADIO_UNAVAILABLE": "❌ YouTube non ha una radio per questo brano."
 }

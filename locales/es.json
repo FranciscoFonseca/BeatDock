@@ -105,5 +105,7 @@
     "HISTORY_TITLE": "Historial",
     "HISTORY_EMPTY": "Aún no hay canciones en el historial.",
     "HISTORY_FOOTER": "{0} guardadas",
-    "FILTER_SELECT": "Selecciona un filtro para aplicar o quitar."
+    "FILTER_SELECT": "Selecciona un filtro para aplicar o quitar.",
+    "RADIO_STARTED": "📻 Radio iniciada desde **{0}**: {1} canciones añadidas. La reproducción automática queda activada para que siga sonando.",
+    "RADIO_UNAVAILABLE": "❌ YouTube no tiene radio para esa canción."
 }

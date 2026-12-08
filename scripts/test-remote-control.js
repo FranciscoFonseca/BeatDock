@@ -32,10 +32,15 @@ function fakeClient() {
         async search({ query }) {
             this.searches = (this.searches || 0) + 1;
             if (query === 'nothing') return { loadType: 'empty', tracks: [] };
+            const mix = query.match(/list=RD([^&]+)/);
+            if (mix) {
+                const yt = (identifier, title) => ({ info: { identifier, title, author: 'M', duration: 100000, sourceName: 'youtube' } });
+                return { loadType: 'playlist', tracks: [yt(mix[1], `Found ${mix[1]}`), yt('m1', 'Mix One'), yt('m2', 'Mix Two'), yt('m3', 'Band reaction video')] };
+            }
             return {
                 loadType: 'search',
                 tracks: [
-                    { info: { title: `Found ${query}`, author: 'C', duration: 120000, uri: 'https://example.com/found', artworkUrl: 'https://example.com/a.jpg' } },
+                    { info: { identifier: `f-${query}`, sourceName: 'youtube', title: `Found ${query}`, author: 'C', duration: 120000, uri: 'https://example.com/found', artworkUrl: 'https://example.com/a.jpg' } },
                     { info: { title: 'Second', author: 'D', duration: 90000 } },
                 ],
             };
@@ -121,7 +126,7 @@ async function main() {
         assert.deepEqual(res.json, {
             playing: true, paused: false, title: 'Song', author: 'Artist',
             position: 73, duration: 215, volume: 80, loop: 'off',
-            uri: null, artwork: null, queueLength: 1,
+            uri: null, artwork: null, queueLength: 1, autoplay: false,
         });
     });
 
@@ -282,6 +287,40 @@ async function main() {
         const res = await request(port, `/history?token=${TOKEN}&format=json`);
         assert.equal(res.status, 200);
         assert.ok(Array.isArray(res.json.entries));
+    });
+
+    await check('toggles autoplay, and sets it explicitly', async () => {
+        client.player.repeatMode = 'queue';
+        const on = await request(port, `/autoplay?token=${TOKEN}`);
+        assert.equal(on.status, 200);
+        assert.match(on.json.message, /AUTOPLAY_ENABLED/);
+        assert.equal(client.autoplayEnabled.get('42'), true);
+        assert.equal(client.player.repeatMode, 'off', 'autoplay takes over from loop');
+        const now = await request(port, `/nowplaying?token=${TOKEN}`);
+        assert.equal(now.json.autoplay, true);
+        const off = await request(port, `/autoplay?token=${TOKEN}&on=0`);
+        assert.match(off.json.message, /AUTOPLAY_DISABLED/);
+        assert.equal(client.autoplayEnabled.get('42'), false);
+    });
+
+    await check('refuses a radio when the song is not from YouTube', async () => {
+        const res = await request(port, `/radio?token=${TOKEN}`);
+        assert.equal(res.status, 404);
+        assert.match(res.json.error, /RADIO_UNAVAILABLE/);
+        assert.equal(client.autoplayEnabled.get('42'), false);
+    });
+
+    await check('starts a radio from a searched song', async () => {
+        const before = client.player.queue.tracks.length;
+        const res = await request(port, `/radio?token=${TOKEN}&q=radio`);
+        assert.equal(res.status, 200, res.body);
+        assert.match(res.json.message, /RADIO_STARTED Found radio 3/);
+        const added = client.player.queue.tracks.slice(before).map((t) => t.info.identifier);
+        assert.deepEqual(added, ['f-radio', 'm1', 'm2'], 'seed first, mix without the seed or non-music');
+        assert.equal(client.autoplayEnabled.get('42'), true, 'radio keeps going via autoplay');
+        const again = await request(port, `/radio?token=${TOKEN}&q=radio`);
+        assert.equal(again.status, 404, 'everything is already queued');
+        client.autoplayEnabled.set('42', false);
     });
 
     await check('stops playback', async () => {

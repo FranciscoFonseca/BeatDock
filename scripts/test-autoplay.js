@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { normalizeString } = require('../src/utils/trackText');
 // Pin the target before loading autoplay — it reads AUTOPLAY_TARGET_COUNT at require time.
 process.env.AUTOPLAY_TARGET_COUNT = '25';
-const { findAutoplayTracks } = require('../src/utils/autoplay');
+const { findAutoplayTracks, findRadioTracks } = require('../src/utils/autoplay');
 
 let passed = 0;
 function check(name, fn) {
@@ -130,6 +130,40 @@ async function main() {
         }
         // Distinct songs must NOT collapse.
         assert.notEqual(normalizeString('Video Games'), normalizeString('Games'), 'distinct titles must stay distinct');
+    });
+
+    // ── Radio: YouTube's "Start radio" for one song ──
+    await check('radio from a new song: seed first, then the mix minus queued, playing and non-music', async () => {
+        const player = makePlayer({
+            mixes: {
+                r1: [
+                    { id: 'r1', title: 'Radio Seed' },          // the seed itself -> not twice
+                    { id: 'q1', title: 'Queued Song' },         // already queued -> skipped
+                    { id: 'c1', title: 'Playing Now' },         // already playing -> skipped
+                    { id: 'n1', title: 'Fresh One' },
+                    { id: 'n2', title: 'Fresh One (Official Video)' }, // same song -> dedup
+                    { id: 'n3', title: 'Band Interview 2024' }, // non-music -> skipped
+                    { id: 'n4', title: 'Fresh Two' },
+                ],
+            },
+        });
+        player.queue.current = track('c1', 'Playing Now');
+        player.queue.tracks = [track('q1', 'Queued Song')];
+        const out = await findRadioTracks(player, track('r1', 'Radio Seed'));
+        assert.deepEqual(ids(out), ['r1', 'n1', 'n4']);
+    });
+
+    await check('radio from the current song does not queue it again', async () => {
+        const seed = track('c1', 'Playing Now');
+        const player = makePlayer({ mixes: { c1: [{ id: 'c1', title: 'Playing Now' }, { id: 'x1', title: 'Next Up' }] } });
+        player.queue.current = seed;
+        assert.deepEqual(ids(await findRadioTracks(player, seed)), ['x1']);
+    });
+
+    await check('radio refuses non-YouTube seeds and missing mixes', async () => {
+        const player = makePlayer({ mixes: {} });
+        assert.deepEqual(await findRadioTracks(player, track('s', 'Song', { sourceName: 'soundcloud' })), []);
+        assert.deepEqual(await findRadioTracks(player, track('nomix', 'Song')), [], 'no mix -> nothing, not just the seed');
     });
 
     console.log(`\n${passed} check(s) passed${process.exitCode ? ', with failures' : ''}.`);

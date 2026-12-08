@@ -113,5 +113,7 @@
     "FILTER_SELECT": "Selecione um filtro para ativar ou remover.",
     "HISTORY_TITLE": "Histórico",
     "HISTORY_EMPTY": "Ainda não há músicas no histórico.",
-    "HISTORY_FOOTER": "{0} salvas"
+    "HISTORY_FOOTER": "{0} salvas",
+    "RADIO_STARTED": "📻 Rádio iniciada a partir de **{0}**: {1} músicas adicionadas. A reprodução automática fica ligada para continuar tocando.",
+    "RADIO_UNAVAILABLE": "❌ O YouTube não tem rádio para essa música."
 }

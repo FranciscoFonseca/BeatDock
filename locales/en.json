@@ -105,5 +105,7 @@
     "FILTER_SELECT": "Select a filter to apply or remove.",
     "HISTORY_TITLE": "Playback history",
     "HISTORY_EMPTY": "No songs have been saved yet.",
-    "HISTORY_FOOTER": "{0} saved"
+    "HISTORY_FOOTER": "{0} saved",
+    "RADIO_STARTED": "📻 Radio started from **{0}**: {1} songs added. Autoplay stays on so it keeps going.",
+    "RADIO_UNAVAILABLE": "❌ YouTube has no radio for that song."
 }

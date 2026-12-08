@@ -105,5 +105,7 @@
     "FILTER_SELECT": "Uygulamak veya kaldırmak için bir filtre seçin.",
     "HISTORY_TITLE": "Geçmiş",
     "HISTORY_EMPTY": "Geçmişte henüz şarkı yok.",
-    "HISTORY_FOOTER": "{0} kayıt"
+    "HISTORY_FOOTER": "{0} kayıt",
+    "RADIO_STARTED": "📻 **{0}** için radyo başlatıldı: {1} şarkı eklendi. Otomatik oynatma açık kalır, böylece müzik devam eder.",
+    "RADIO_UNAVAILABLE": "❌ YouTube'da bu şarkı için radyo yok."
 }
